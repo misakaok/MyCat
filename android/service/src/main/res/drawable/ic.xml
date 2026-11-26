@@ -5,13 +5,16 @@
     android:viewportWidth="240"
     android:viewportHeight="240"
     tools:ignore="VectorRaster">
+  <!-- NekoSpan cat head with sleek bridge-arch negative space -->
   <path
-      android:pathData="M48.1,80.89L168.44,11.41A23.16,23.16 0,0 1,191.6,51.53L71.26,121.01A23.16,23.16 0,0 1,48.1,80.89Z"
+      android:pathData="M44,104 L44,54 C44,34 54,28 66,38 L92,60 C101,55 110,53 120,53 C130,53 139,55 148,60 L174,38 C186,28 196,34 196,54 L196,104 C208,120 212,140 207,160 C182,142 152,131 120,131 C88,131 58,142 33,160 C28,140 32,120 44,104 Z"
       android:fillColor="#FFFFFF"/>
+  <!-- Left bridge arch leg -->
   <path
-      android:pathData="M78.98,134.37L139.16,99.63A23.16,23.16 0,0 1,162.32,139.75L102.14,174.49A23.16,23.16 0,0 1,78.98,134.37Z"
+      android:pathData="M39,173 C62,155 89,144 116,143 C92,154 74,176 62,206 C50,196 43,185 39,173 Z"
       android:fillColor="#FFFFFF"/>
+  <!-- Right bridge arch leg -->
   <path
-      android:pathData="M98.28,207.92A23.16,23.16 0,1 1,144.6,207.92A23.16,23.16 0,1 1,98.28,207.92Z"
+      android:pathData="M201,173 C178,155 151,144 124,143 C148,154 166,176 178,206 C190,196 197,185 201,173 Z"
       android:fillColor="#FFFFFF"/>
 </vector>

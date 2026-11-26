@@ -33,7 +33,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.ethan.netbridge"
+        applicationId = "com.ethan.nekospan"
         minSdk = flutter.minSdkVersion
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = flutter.versionCode
