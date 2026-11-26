@@ -1,0 +1,246 @@
+name: Build Custom Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      package_name:
+        description: 'Android 包名 (applicationId，不要冒用厂商官方前缀)'
+        required: true
+        default: 'com.ethan.netbridge'
+        type: string
+      app_name:
+        description: '应用显示名称 (App Display Name)'
+        required: true
+        default: 'NetBridge'
+        type: string
+      core_lib_name:
+        description: 'Go 核心动态库名 (lib<name>.so)'
+        required: true
+        default: 'netbridge'
+        type: string
+      build_arch:
+        description: '构建架构 (arm64 更快且适配绝大多数现代手机)'
+        required: true
+        default: 'arm64'
+        type: choice
+        options:
+          - 'arm64'
+          - 'all'
+      create_release:
+        description: '构建完成后自动发布到 GitHub Release'
+        required: false
+        default: true
+        type: boolean
+      release_tag:
+        description: 'Release 标签 (留空自动按版本号和构建号生成)'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.0'
+  GO_VERSION: '1.27.4'
+  NDK_VERSION: r28c
+
+jobs:
+  build-android:
+    name: Build Custom Android APK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Rewrite GitHub SSH submodules to HTTPS
+        run: git config --global url."https://github.com/".insteadOf "git@github.com:"
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Resolve Build Parameters
+        run: |
+          APP_VER="$(sed -n 's/^version: *\([^+]*\)+.*/\1/p' pubspec.yaml)"
+          COMMITTED_CODE="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)"
+          NOW_CODE="$(date -u +%Y%m%d%H)"
+          BUILD_CODE="$NOW_CODE"
+          if (( BUILD_CODE <= ${COMMITTED_CODE:-0} )); then
+            BUILD_CODE=$((COMMITTED_CODE + 1))
+          fi
+          # Keep above earlier custom builds (2026113908) so upgrades install in-place
+          if (( BUILD_CODE <= 2026113908 )); then
+            BUILD_CODE=$((2026113908 + ${{ github.run_number }}))
+          fi
+
+          if [ -n "${{ inputs.release_tag }}" ]; then
+            TAG_NAME="${{ inputs.release_tag }}"
+          else
+            TAG_NAME="v${APP_VER}-custom.${{ github.run_number }}"
+          fi
+
+          {
+            echo "APP_VER=$APP_VER"
+            echo "BUILD_CODE=$BUILD_CODE"
+            echo "RELEASE_TAG=$TAG_NAME"
+            echo "PKG_NAME=${{ inputs.package_name }}"
+            echo "APP_NAME=${{ inputs.app_name }}"
+            echo "CORE_LIB_NAME=${{ inputs.core_lib_name }}"
+          } >> "$GITHUB_ENV"
+
+      - name: Setup Android Release Signing (Secrets Only)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEY_ALIAS" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required signing secrets (KEYSTORE_BASE64, KEY_ALIAS, STORE_PASSWORD, KEY_PASSWORD)."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/keystore.jks
+          {
+            echo "keyAlias=$KEY_ALIAS"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyPassword=$KEY_PASSWORD"
+          } >> android/local.properties
+
+      - name: Apply Custom Package, App Name, and Core Library Name
+        run: |
+          python3 - <<'PY'
+          import os, re
+
+          pkg = os.environ["PKG_NAME"]
+          app = os.environ["APP_NAME"]
+          core_lib = os.environ["CORE_LIB_NAME"]
+
+          def patch(path, pattern, repl):
+              with open(path, "r", encoding="utf-8") as f:
+                  text = f.read()
+              new_text, count = re.subn(pattern, repl, text, count=1)
+              if count == 0:
+                  raise RuntimeError(f"Pattern {pattern!r} not found in {path}")
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(new_text)
+
+          patch("android/app/build.gradle.kts", r'applicationId = "[^"]+"', f'applicationId = "{pkg}"')
+          patch("android/core/build.gradle.kts", r'val coreLibraryName = "[^"]+"', f'val coreLibraryName = "{core_lib}"')
+          patch("android/common/src/main/res/values/strings.xml", r'<string name="app_name">[^<]+</string>', f'<string name="app_name">{app}</string>')
+          patch("android/common/src/main/res/values/strings.xml", r'<string name="service_channel_name">[^<]+</string>', f'<string name="service_channel_name">{app} Service</string>')
+          patch("android/service/src/main/java/com/follow/clash/service/modules/NotificationModule.kt", r'setContentTitle\("[^"]+"\)', f'setContentTitle("{app}")')
+          patch("android/service/src/main/java/com/follow/clash/service/models/NotificationParams.kt", r'val title: String = "[^"]+"', f'val title: String = "{app}"')
+          patch("android/app/src/main/kotlin/com/follow/clash/models/State.kt", r'val currentProfileName: String = "[^"]+"', f'val currentProfileName: String = "{app}"')
+          patch("android/common/src/main/java/com/follow/clash/common/GlobalState.kt", r'const val NOTIFICATION_CHANNEL = "[^"]+"', f'const val NOTIFICATION_CHANNEL = "{app}"')
+          patch("lib/common/constant.dart", r"const appName = '[^']+';", f"const appName = '{app}';")
+          print(f"Patched successfully: pkg={pkg}, app={app}, core_lib={core_lib}")
+          PY
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@v1
+        id: build-ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+          link-to-sdk: true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.sum
+
+      - name: Setup Rust Android Targets
+        run: |
+          if [ "${{ inputs.build_arch }}" = "arm64" ]; then
+            rustup target add aarch64-linux-android
+          else
+            rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          fi
+
+      - name: Setup Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: android-${{ inputs.build_arch }}
+          workspaces: plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Flutter Dependencies
+        run: |
+          flutter --version
+          flutter pub get
+
+      - name: Build Android APK
+        env:
+          ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
+          ANDROID_NDK: ${{ steps.build-ndk.outputs.ndk-path }}
+          CARGO_INCREMENTAL: 0
+        run: |
+          printf '{"APP_ENV":"stable"}\n' > env.json
+          if [ "${{ inputs.build_arch }}" = "arm64" ]; then
+            flutter build apk \
+              --release \
+              --dart-define-from-file=env.json \
+              --split-per-abi \
+              --target-platform android-arm64 \
+              --build-name "$APP_VER" \
+              --build-number "$BUILD_CODE"
+          else
+            flutter build apk \
+              --release \
+              --dart-define-from-file=env.json \
+              --split-per-abi \
+              --target-platform android-arm,android-arm64,android-x64 \
+              --build-name "$APP_VER" \
+              --build-number "$BUILD_CODE"
+          fi
+
+          mkdir -p dist
+          for f in build/app/outputs/flutter-apk/app-*-release.apk; do
+            abi="$(basename "$f" | sed 's/^app-//; s/-release\.apk$//')"
+            cp "$f" "dist/${APP_NAME}-${APP_VER}-${abi}-signed.apk"
+          done
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh dist
+
+      - name: Upload APK Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_NAME }}-${{ env.APP_VER }}-${{ inputs.build_arch }}
+          path: ./dist/*
+          overwrite: true
+
+      - name: Create GitHub Release
+        if: inputs.create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ./dist/*
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: ${{ format('{0} v{1} ({2})', env.APP_NAME, env.APP_VER, env.PKG_NAME) }}
+          body: |
+            ### 自定义 Android 构建完成
+            - **应用名称**: `${{ env.APP_NAME }}`
+            - **应用包名**: `${{ env.PKG_NAME }}`
+            - **核心库名**: `lib${{ env.CORE_LIB_NAME }}.so`
+            - **版本**: `v${{ env.APP_VER }}` (`buildNumber=${{ env.BUILD_CODE }}`)
+            - **架构**: `${{ inputs.build_arch }}`
+            - **签名方式**: GitHub Secrets 私人签名证书
