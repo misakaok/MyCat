@@ -71,9 +71,9 @@ jobs:
           if (( BUILD_CODE <= ${COMMITTED_CODE:-0} )); then
             BUILD_CODE=$((COMMITTED_CODE + 1))
           fi
-          # Keep above earlier custom builds (2026113908) so upgrades install in-place
-          if (( BUILD_CODE <= 2026113908 )); then
-            BUILD_CODE=$((2026113908 + ${{ github.run_number }}))
+          # Keep above earlier custom builds (2026113910) so upgrades install in-place
+          if (( BUILD_CODE <= 2026113910 )); then
+            BUILD_CODE=$((2026113910 + ${{ github.run_number }}))
           fi
 
           if [ -n "${{ inputs.release_tag }}" ]; then
