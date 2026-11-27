@@ -61,7 +61,7 @@ val goExecutablePath =
 val goModule = rootProject.layout.projectDirectory.dir("../core")
 
 // gomobile names the library gojni, both as the file it builds and in go.Seq's System.loadLibrary, and has no option to change it.
-val coreLibraryName = "nekospan"
+val coreLibraryName = "mycat"
 
 val buildConfig =
     providers.fileContents(rootProject.layout.projectDirectory.file("../build_config.yaml")).asText.map { text ->
