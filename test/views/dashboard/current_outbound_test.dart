@@ -17,7 +17,6 @@ import 'package:fl_clash/views/dashboard/widgets/card.dart';
 import 'package:fl_clash/views/dashboard/widgets/current_outbound.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -151,22 +150,6 @@ void _useTallView(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-Finder _clover() => find.ancestor(
-  of: find.byType(ShapeBadge),
-  matching: find.byWidgetPredicate((widget) => widget is PressRegion),
-);
-
-double _cloverTurn(WidgetTester tester) => tester
-    .widget<ShapeBadge>(
-      find.descendant(of: _clover(), matching: find.byType(ShapeBadge)),
-    )
-    .rotation;
-
-DashboardChip _chip(WidgetTester tester, String label) =>
-    tester.widget<DashboardChip>(
-      find.ancestor(of: find.text(label), matching: find.byType(DashboardChip)),
-    );
-
 void main() {
   setUpAll(() => registerFallbackValue(const OutboundIpParams(timeout: 0)));
 
@@ -203,7 +186,7 @@ void main() {
   });
 
   group('the exit address', () {
-    testWidgets('shows with its country, type, quality and organization', (
+    testWidgets('shows its country and address without quality chips or org', (
       tester,
     ) async {
       await tester.pumpWidget(_app((_, _) async => _residential));
@@ -211,10 +194,12 @@ void main() {
 
       expect(find.text(_ip), findsOneWidget);
       expect(find.text('GB'), findsOneWidget);
-      expect(find.text('Residential'), findsOneWidget);
-      expect(_chip(tester, 'Quality Good').tone, DashboardChipTone.ok);
-      expect(find.text('Example Broadband'), findsOneWidget);
       expect(find.text('Status'), findsOneWidget);
+      expect(find.byType(DashboardChip), findsOneWidget);
+      expect(find.text('Residential'), findsNothing);
+      expect(find.text('Quality Good'), findsNothing);
+      expect(find.text('Organization'), findsNothing);
+      expect(find.text('Example Broadband'), findsNothing);
       expect(find.byGlyph(AppGlyphs.refresh), findsNothing);
     });
 
@@ -229,103 +214,6 @@ void main() {
       );
     });
 
-    testWidgets('a risky one shows its quality in the warning tone', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _app((_, _) async => _residential.copyWith(isTor: true)),
-      );
-      await tester.pump();
-
-      expect(_chip(tester, 'Quality Risky').tone, DashboardChipTone.warn);
-    });
-
-    testWidgets('says its type is unknown when no type was found', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _app((_, _) async => throw const IpQualityLookupException([])),
-      );
-      await tester.pump();
-
-      expect(find.text('GB'), findsOneWidget);
-      expect(find.text('Not running'), findsOneWidget);
-      expect(_chip(tester, 'Unknown type').tone, DashboardChipTone.idle);
-      expect(find.byType(DashboardChip), findsNWidgets(2));
-      expect(find.text('Example Broadband'), findsNothing);
-    });
-
-    testWidgets('holds the place of its quality while it loads', (
-      tester,
-    ) async {
-      final quality = Completer<IpQuality>();
-      await tester.pumpWidget(
-        TestApp(
-          locale: const Locale('en'),
-          overrides: [
-            profilesProvider.overrideWithValue(const [_profile]),
-            suspendProvider.overrideWithValue(false),
-            outboundIpProbeProvider.overrideWith(_Ips.new),
-            ipQualityProvider.overrideWith((_, _) => quality.future),
-          ],
-          child: _card(),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.byType(SkeletonPill), findsNWidgets(3));
-      expect(find.byType(SkeletonText), findsOneWidget);
-      expect(tester.widget<PressRegion>(_clover()).onTap, isNull);
-      final turn = _cloverTurn(tester);
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(_cloverTurn(tester), isNot(turn));
-
-      quality.complete(_residential);
-      await tester.pumpAndSettle();
-
-      expect(find.byType(SkeletonPill), findsNothing);
-      expect(find.text('Residential'), findsOneWidget);
-      expect(_cloverTurn(tester) % (math.pi / 2), closeTo(0, 1e-9));
-      expect(tester.widget<PressRegion>(_clover()).onTap, isNotNull);
-    });
-
-    testWidgets('checks a failed quality again from its clover', (
-      tester,
-    ) async {
-      final core = _MockCore();
-      when(() => core.outboundIp(any())).thenAnswer((_) async => _address());
-      var calls = 0;
-      await tester.pumpWidget(
-        _probingApp(
-          core,
-          quality: (_, _) async {
-            calls++;
-            throw const IpQualityLookupException([]);
-          },
-        ),
-      );
-      await tester.pump();
-      await tester.pump(commonDuration);
-      expect(find.text('Unknown type'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Retry'));
-      await tester.pumpAndSettle();
-
-      expect(calls, 2);
-      verify(() => core.outboundIp(any())).called(2);
-    });
-
-    testWidgets('names its network by ASN when the organization is unknown', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        _app((_, _) async => _residential.copyWith(organization: null)),
-      );
-      await tester.pump();
-
-      expect(find.text('AS64500'), findsOneWidget);
-    });
-
     testWidgets('fits a phone', (tester) async {
       await tester.pumpWidget(
         _app((_, _) async => _residential, density: DashboardDensity.mobile),
@@ -333,7 +221,8 @@ void main() {
       await tester.pump();
 
       expect(find.text(_ip), findsOneWidget);
-      expect(find.text('Residential'), findsOneWidget);
+      expect(find.text('GB'), findsOneWidget);
+      expect(find.text('Residential'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -344,7 +233,7 @@ void main() {
       await tester.pumpWidget(_app((_, _) async => _residential));
       await tester.pump();
 
-      await tester.tap(find.text('Example Broadband'));
+      await tester.tap(find.text('Status'));
       await tester.pumpAndSettle();
       expect(find.text('iplocate.io'), findsNothing);
 
@@ -352,7 +241,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Good'), findsOneWidget);
-      expect(find.text('Residential'), findsNWidgets(2));
+      expect(find.text('Residential'), findsOneWidget);
       final organization = tester.widget<RichText>(
         find.descendant(
           of: find.text('Example Broadband').last,
@@ -464,7 +353,7 @@ void main() {
       await startProxy(tester);
       expect(phaseOf(tester), ProbePhase.probing);
       expect(find.text('Check failed'), findsNothing);
-      expect(find.byType(SkeletonText), findsNWidgets(2));
+      expect(find.byType(SkeletonText), findsOneWidget);
 
       failing = false;
       await tester.pump(probeConfirmDelay);

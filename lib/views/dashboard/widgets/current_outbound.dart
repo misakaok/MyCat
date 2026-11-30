@@ -2,11 +2,8 @@ import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/service_probe.dart';
-import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/features.dart';
-import 'package:fl_clash/features/ip_quality/labels.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/ip_quality.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
@@ -55,11 +52,8 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
     super.dispose();
   }
 
-  void _refresh(String? ip) {
+  void _refresh() {
     _probe.refresh(const [routedOutbound]);
-    if (ip != null && ref.read(ipQualityProvider(ip)).hasError) {
-      ref.invalidate(ipQualityProvider(ip));
-    }
   }
 
   @override
@@ -78,13 +72,6 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
     final ipInfo = entry.value;
     final phase = entry.phase;
     final failed = phase == ProbePhase.failed && ipInfo == null;
-    final qualityState = ipInfo == null
-        ? null
-        : ref.watch(ipQualityProvider(ipInfo.ip));
-    final quality = qualityState?.value;
-    final qualityLoading =
-        qualityState != null && quality == null && qualityState.isLoading;
-    final loading = ipInfo == null ? !failed : qualityLoading;
     final metrics = _OutboundMetrics.of(density);
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
@@ -176,24 +163,16 @@ class _CurrentOutboundCardState extends ConsumerState<CurrentOutboundCard> {
                       _ExitRow(
                         info: ipInfo,
                         failed: failed,
-                        loading: loading,
-                        checking: phase == ProbePhase.probing || qualityLoading,
-                        onRefresh: () => _refresh(ipInfo?.ip),
-                        quality: quality,
+                        checking: phase == ProbePhase.probing,
+                        onRefresh: _refresh,
                         active: isStart,
                         metrics: metrics,
-                        large: !density.isDesktop,
                       ),
                       if (density.isDesktop)
                         const Spacer()
                       else
                         const SizedBox(height: 16),
-                      _Cells(
-                        quality: quality,
-                        loading: loading,
-                        active: isStart && !suspended,
-                        gap: metrics.cellGap,
-                      ),
+                      _Cells(active: isStart && !suspended),
                     ],
                   ),
                 ),
@@ -222,7 +201,6 @@ class _OutboundMetrics {
     required this.padding,
     required this.gap,
     required this.ipTop,
-    required this.cellGap,
     required this.badgeSize,
     required this.ip,
     required this.buttonSize,
@@ -237,7 +215,6 @@ class _OutboundMetrics {
       padding: dashboardCardPadding(density),
       gap: 16,
       ipTop: 10,
-      cellGap: 28,
       badgeSize: 48,
       ip: AppTextStyle.title1,
       buttonSize: 104,
@@ -250,7 +227,6 @@ class _OutboundMetrics {
       padding: dashboardCardPadding(density),
       gap: 16,
       ipTop: 8,
-      cellGap: 22,
       badgeSize: 40,
       ip: AppTextStyle.title2,
       buttonSize: 84,
@@ -263,7 +239,6 @@ class _OutboundMetrics {
       padding: EdgeInsetsDirectional.fromSTEB(20, 18, 16, 18),
       gap: 10,
       ipTop: 12,
-      cellGap: 24,
       badgeSize: 48,
       ip: AppTextStyle.title2,
       buttonSize: 88,
@@ -277,7 +252,6 @@ class _OutboundMetrics {
   final EdgeInsetsGeometry padding;
   final double gap;
   final double ipTop;
-  final double cellGap;
   final double badgeSize;
   final AppTextStyle ip;
   final double buttonSize;
@@ -291,24 +265,18 @@ class _ExitRow extends StatelessWidget {
   const _ExitRow({
     required this.info,
     required this.failed,
-    required this.loading,
     required this.checking,
     required this.onRefresh,
-    required this.quality,
     required this.active,
     required this.metrics,
-    required this.large,
   });
 
   final IpInfo? info;
   final bool failed;
-  final bool loading;
   final bool checking;
   final VoidCallback onRefresh;
-  final IpQuality? quality;
   final bool active;
   final _OutboundMetrics metrics;
-  final bool large;
 
   @override
   Widget build(BuildContext context) {
@@ -364,22 +332,15 @@ class _ExitRow extends StatelessWidget {
                   child: ip,
                 ),
               ),
-              const SizedBox(height: 4),
-              if (failed)
-                SizedBox(
-                  height: _chipHeight(large),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      appLocalizations.tapIconToRetry,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: DashboardText.label(context),
-                    ),
-                  ),
-                )
-              else
-                _IpChips(quality: quality, loading: loading, large: large),
+              if (failed) ...[
+                const SizedBox(height: 4),
+                Text(
+                  appLocalizations.tapIconToRetry,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DashboardText.label(context),
+                ),
+              ],
             ],
           ),
         ),
@@ -400,64 +361,6 @@ class _IpText extends ConsumerWidget {
       appSettingProvider.select((state) => state.hideIp),
     );
     return DashboardFitText(hideIp ? _ipMask : ip, style: style);
-  }
-}
-
-double _chipHeight(bool large) => large ? 28 : 24;
-
-const _chipSkeletonWidths = [48.0, 72.0];
-
-class _IpChips extends StatelessWidget {
-  const _IpChips({
-    required this.quality,
-    required this.loading,
-    required this.large,
-  });
-
-  final IpQuality? quality;
-  final bool loading;
-  final bool large;
-
-  @override
-  Widget build(BuildContext context) {
-    final quality = this.quality;
-    final height = _chipHeight(large);
-    // Chips that do not fit wrap onto a clipped second line; the details
-    // sheet still lists them all.
-    return SizedBox(
-      height: height,
-      child: ClipRect(
-        child: Wrap(
-          spacing: 6,
-          runSpacing: height,
-          children: switch (quality) {
-            final quality? => [
-              DashboardChip(label: quality.type.label(context), large: large),
-              DashboardChip(
-                label:
-                    '${context.appLocalizations.ipQualityShort} ${quality.level.label(context)}',
-                tone: switch (quality.level) {
-                  IpQualityLevel.good => DashboardChipTone.ok,
-                  IpQualityLevel.normal => DashboardChipTone.idle,
-                  IpQualityLevel.risky => DashboardChipTone.warn,
-                },
-                large: large,
-              ),
-            ],
-            null when loading => [
-              for (final width in _chipSkeletonWidths)
-                SkeletonPill(width: width, height: height),
-            ],
-            null => [
-              DashboardChip(
-                label: context.appLocalizations.ipTypeUnknown,
-                large: large,
-              ),
-            ],
-          },
-        ),
-      ),
-    );
   }
 }
 
@@ -586,44 +489,15 @@ class _CountryBadgeState extends State<_CountryBadge>
 }
 
 class _Cells extends StatelessWidget {
-  const _Cells({
-    required this.quality,
-    required this.loading,
-    required this.active,
-    required this.gap,
-  });
+  const _Cells({required this.active});
 
-  final IpQuality? quality;
-  final bool loading;
   final bool active;
-  final double gap;
 
   @override
   Widget build(BuildContext context) {
-    final appLocalizations = context.appLocalizations;
-    final organization = switch (quality) {
-      IpQuality(organization: final name?) when name.isNotEmpty => name,
-      IpQuality(asn: final asn?) => 'AS$asn',
-      _ => null,
-    };
-    return Row(
-      spacing: gap,
-      children: [
-        _Cell(
-          label: appLocalizations.runTime,
-          value: active ? const _RunTimeValue() : const _Placeholder(),
-        ),
-        Flexible(
-          child: _Cell(
-            label: appLocalizations.ipOrganization,
-            value: organization != null
-                ? _CellText(organization)
-                : loading
-                ? SkeletonText(width: 96, style: _cellStyle(context))
-                : const _Placeholder(),
-          ),
-        ),
-      ],
+    return _Cell(
+      label: context.appLocalizations.runTime,
+      value: active ? const _RunTimeValue() : const _Placeholder(),
     );
   }
 }
