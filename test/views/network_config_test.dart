@@ -57,7 +57,12 @@ final _toggleCases = <_ToggleCase>[
     (c) => c.read(networkSettingProvider).systemProxy,
     initial: true,
   ),
-  _ToggleCase('ipv6', const Ipv6Item(), (c) => c.read(vpnSettingProvider).ipv6),
+  _ToggleCase(
+    'ipv6',
+    const Ipv6Item(),
+    (c) => c.read(vpnSettingProvider).ipv6,
+    initial: true,
+  ),
   _ToggleCase(
     'dns hijacking',
     const DNSHijackingItem(),
@@ -129,6 +134,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    await tester.tap(find.text('IPv6'));
+    await tester.pumpAndSettle();
     await tester.tap(v6, warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.byType(InputDialog), findsNothing);
