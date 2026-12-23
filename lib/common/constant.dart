@@ -123,6 +123,9 @@ const MMDB = 'GEOIP.metadb';
 const ASN = 'ASN.mmdb';
 const GEOSITE = 'GEOSITE.dat';
 
+/// When the geo files in `assets/data` were built: the MMDB's `build_epoch`.
+final bundledGeoTime = DateTime.utc(2026, 12, 23, 2, 41, 47);
+
 final double kHeaderHeight = getWindowHeaderHeight(
   isDesktop: system.isDesktop,
   isMacOS: system.isMacOS,

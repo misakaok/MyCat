@@ -16,7 +16,14 @@ class CoreAction extends _$CoreAction {
 
     final version = ref.read(versionProvider);
     if (!isInit) {
-      await _core.init(version);
+      final geoXUrl = ref.read(patchClashConfigProvider).geoXUrl;
+      await _core.init(
+        version,
+        customGeo: {
+          for (final MapEntry(:key, :value) in geoXUrl.entries)
+            if (value != defaultGeoXUrl[key]) key,
+        },
+      );
     } else {
       await ref.read(providersProvider.notifier).syncProviders();
     }

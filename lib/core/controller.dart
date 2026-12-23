@@ -35,33 +35,39 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
     await system.grantHomeDirAccess(homePath);
   }
 
-  static Future<void> initGeo() async {
+  static Future<void> initGeo(Set<GeoResource> customGeo) async {
     final homePath = await appPath.homeDirPath;
-    const geoFileNameList = [MMDB, GEOSITE];
-    try {
-      for (final geoFileName in geoFileNameList) {
-        final geoFile = File(join(homePath, geoFileName));
-        final isExists = await geoFile.exists();
-        if (isExists) {
-          continue;
-        }
-        final asset = 'assets/data/$geoFileName';
+    const bundled = {GeoResource.MMDB: MMDB, GeoResource.GEOSITE: GEOSITE};
+    for (final MapEntry(key: resource, value: name) in bundled.entries) {
+      final file = File(join(homePath, name));
+      final stat = await file.stat();
+      final isMissing = stat.type == FileSystemEntityType.notFound;
+      if (!isMissing &&
+          (customGeo.contains(resource) ||
+              !stat.modified.isBefore(bundledGeoTime))) {
+        continue;
+      }
+      try {
+        final asset = 'assets/data/$name';
         // rootBundle inflates the asset on the platform thread, which Android
         // shares with the UI: the files stall frames for over 100 ms.
         if (app case final app?) {
-          await app.extractAsset(asset, geoFile.path);
-          continue;
+          await app.extractAsset(asset, file.path);
+        } else {
+          final data = await rootBundle.load(asset);
+          final partial = File('${file.path}.part');
+          await partial.writeAsBytes(data.buffer.asUint8List(), flush: true);
+          await partial.rename(file.path);
         }
-        final data = await rootBundle.load(asset);
-        final List<int> bytes = data.buffer.asUint8List();
-        await geoFile.writeAsBytes(bytes, flush: true);
+        // The Core's automatic update reads the age of the data from here.
+        await file.setLastModified(bundledGeoTime);
+      } catch (e) {
+        commonPrint.log(
+          'Failed to initialize geo data: $e',
+          logLevel: LogLevel.error,
+        );
+        if (isMissing) rethrow;
       }
-    } catch (e) {
-      commonPrint.log(
-        'Failed to initialize geo data: $e',
-        logLevel: LogLevel.error,
-      );
-      rethrow;
     }
   }
 
@@ -70,9 +76,12 @@ extension type CoreController._(CoreBackend _backend) implements CoreBackend {
     _ => null,
   };
 
-  Future<void> init(int version) async {
+  Future<void> init(
+    int version, {
+    Set<GeoResource> customGeo = const {},
+  }) async {
     await ensureHomeDir();
-    await initGeo();
+    await initGeo(customGeo);
     await api.init(home: await appPath.homeDirPath, sdkInt: version);
   }
 
