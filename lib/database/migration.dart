@@ -59,7 +59,7 @@ class Migration {
 
   /// One-off setting changes for upgrades, apart from [currentVersion], which
   /// backups carry and an older app refuses when it is newer than its own.
-  static const upgradeVersion = 9;
+  static const upgradeVersion = 10;
 
   static const Map<int, Config Function(Config config)> _upgrades = {
     1: _resetThemeColors,
@@ -70,7 +70,8 @@ class Migration {
     6: _followDefaultColor,
     7: _adoptBloomStatusCard,
     8: _followIconColor,
-    9: _dropSystemRed,
+    9: _replaceSystemRed,
+    10: _restoreDefaultBlue,
   };
 
   Future<Config> run() async {
@@ -254,19 +255,49 @@ Config _followIconColor(Config config) {
 }
 
 const _systemRed = 0xFFFF383C;
+const _flClashRed = 0xFFF44847;
 
-Config _dropSystemRed(Config config) {
+Config _replaceSystemRed(Config config) {
   final theme = config.themeProps;
-  final picked = theme.primaryColor == _systemRed;
-  final colors = {...theme.primaryColors}..remove(_systemRed);
+  int replace(int color) => color == _systemRed ? _flClashRed : color;
   return config.copyWith(
     themeProps: theme.copyWith(
-      primaryColor: picked ? defaultPrimaryColor : theme.primaryColor,
-      primaryColors: [
-        if (picked && !colors.contains(defaultPrimaryColor))
-          defaultPrimaryColor,
-        ...colors,
-      ],
+      primaryColor: switch (theme.primaryColor) {
+        final color? => replace(color),
+        null => null,
+      },
+      primaryColors: [...theme.primaryColors.map(replace).toSet()],
+    ),
+  );
+}
+
+const _flClashColors = [
+  _flClashRed,
+  0xFF007AFF,
+  0xFFCB30E0,
+  0xFFFF2D55,
+  0xFFFF8D28,
+  0xFFFFCC00,
+  0xFF34C759,
+  0xFF8E8E93,
+];
+
+// Only the first 0.9.7 builds put the red first, as FlClash's default; a red
+// picked in any other palette stays.
+Config _restoreDefaultBlue(Config config) {
+  final theme = config.themeProps;
+  final colors = theme.primaryColors;
+  if (colors.firstOrNull != _flClashRed) return config;
+  return config.copyWith(
+    themeProps: theme.copyWith(
+      primaryColor: theme.primaryColor == _flClashRed
+          ? defaultPrimaryColor
+          : theme.primaryColor,
+      primaryColors: intListEquality.equals(colors, _flClashColors)
+          ? defaultPrimaryColors
+          : [
+              ...{defaultPrimaryColor, ...colors},
+            ],
     ),
   );
 }

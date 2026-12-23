@@ -187,6 +187,23 @@ void main() {
     });
 
     group('upgrade', () {
+      Future<ThemeProps> upgradeTheme(
+        int from,
+        int? color,
+        List<int> colors,
+      ) async {
+        final configMap = _createConfigMap();
+        (configMap['themeProps']! as Map<String, Object?>)
+          ..['primaryColor'] = color
+          ..['primaryColors'] = colors;
+        final store = _FakeMigrationStore(
+          configMap: configMap,
+          version: Migration.currentVersion,
+          upgradeVersion: from,
+        );
+        return (await Migration(store: store).run()).themeProps;
+      }
+
       Map<String, Object?> customized() =>
           _createConfigMap()
             ..['themeProps'] = {
@@ -259,30 +276,16 @@ void main() {
 
       test('moves presets picked before to the current system colors, '
           'once', () async {
-        Future<ThemeProps> upgrade(int from) async {
-          final configMap = _createConfigMap();
-          (configMap['themeProps']! as Map<String, Object?>)
-            ..['primaryColor'] = 0xFFFF9500
-            ..['primaryColors'] = [
-              0xFF007AFF,
-              0xFFAF52DE,
-              0xFFCB30E0,
-              0xFFFF9500,
-              0xFF123456,
-            ];
-          final store = _FakeMigrationStore(
-            configMap: configMap,
-            version: Migration.currentVersion,
-            upgradeVersion: from,
-          );
-          return (await Migration(store: store).run()).themeProps;
-        }
+        Future<ThemeProps> upgrade(int from) => upgradeTheme(
+          from,
+          0xFFFF9500,
+          const [0xFF007AFF, 0xFFAF52DE, 0xFFCB30E0, 0xFFFF9500, 0xFF123456],
+        );
 
         final moved = await upgrade(2);
         expect(moved.primaryColor, 0xFFFF8D28);
         expect(moved.primaryColors, [
           defaultPrimaryColor,
-          0xFF007AFF,
           0xFFCB30E0,
           0xFFFF8D28,
           0xFF123456,
@@ -306,18 +309,7 @@ void main() {
           int from, {
           int? color = 0xFF007AFF,
           List<int> colors = formerColors,
-        }) async {
-          final configMap = _createConfigMap();
-          (configMap['themeProps']! as Map<String, Object?>)
-            ..['primaryColor'] = color
-            ..['primaryColors'] = colors;
-          final store = _FakeMigrationStore(
-            configMap: configMap,
-            version: Migration.currentVersion,
-            upgradeVersion: from,
-          );
-          return (await Migration(store: store).run()).themeProps;
-        }
+        }) => upgradeTheme(from, color, colors);
 
         final followed = await upgrade(5);
         expect(followed.primaryColor, defaultPrimaryColor);
@@ -329,11 +321,7 @@ void main() {
 
         final own = await upgrade(5, colors: const [0xFF007AFF, 0xFF123456]);
         expect(own.primaryColor, 0xFF007AFF);
-        expect(own.primaryColors, [
-          defaultPrimaryColor,
-          0xFF007AFF,
-          0xFF123456,
-        ]);
+        expect(own.primaryColors, [defaultPrimaryColor, 0xFF123456]);
 
         final system = await upgrade(5, color: null);
         expect(system.primaryColor, isNull);
@@ -343,79 +331,86 @@ void main() {
 
       test('moves the vermilion default to the icon color once, and keeps '
           'every other color', () async {
-        Future<ThemeProps> upgrade(int from, int? color) async {
-          final configMap = _createConfigMap();
-          (configMap['themeProps']! as Map<String, Object?>)
-            ..['primaryColor'] = color
-            ..['primaryColors'] = [0xFFF04D13, 0xFF007AFF, 0xFF123456];
-          final store = _FakeMigrationStore(
-            configMap: configMap,
-            version: Migration.currentVersion,
-            upgradeVersion: from,
-          );
-          return (await Migration(store: store).run()).themeProps;
-        }
+        Future<ThemeProps> upgrade(int from, int? color) => upgradeTheme(
+          from,
+          color,
+          const [0xFFF04D13, 0xFF007AFF, 0xFF123456],
+        );
 
         final followed = await upgrade(7, 0xFFF04D13);
         expect(followed.primaryColor, defaultPrimaryColor);
-        expect(followed.primaryColors, [
-          defaultPrimaryColor,
-          0xFF007AFF,
-          0xFF123456,
-        ]);
+        expect(followed.primaryColors, [defaultPrimaryColor, 0xFF123456]);
         expect((await upgrade(7, 0xFF123456)).primaryColor, 0xFF123456);
         expect((await upgrade(7, null)).primaryColor, isNull);
         expect((await upgrade(8, 0xFFF04D13)).primaryColor, 0xFFF04D13);
       });
 
-      group('the dropped system red', () {
-        Future<ThemeProps> upgrade(
-          int color,
-          List<int> colors, {
-          int from = 8,
-        }) async {
-          final configMap = _createConfigMap();
-          (configMap['themeProps']! as Map<String, Object?>)
-            ..['primaryColor'] = color
-            ..['primaryColors'] = colors;
-          final store = _FakeMigrationStore(
-            configMap: configMap,
-            version: Migration.currentVersion,
-            upgradeVersion: from,
-          );
-          return (await Migration(store: store).run()).themeProps;
-        }
-
-        test('leaves the presets', () async {
-          final theme = await upgrade(0xFF007AFF, const [
-            defaultPrimaryColor,
+      group('the replaced system red', () {
+        test('becomes the red preset in place', () async {
+          final theme = await upgradeTheme(8, 0xFF007AFF, const [
             0xFF007AFF,
             0xFFFF383C,
+            0xFF123456,
             0xFF007AFF,
           ]);
           expect(theme.primaryColor, 0xFF007AFF);
-          expect(theme.primaryColors, [defaultPrimaryColor, 0xFF007AFF]);
+          expect(theme.primaryColors, [0xFF007AFF, 0xFFF44847, 0xFF123456]);
         });
 
-        test('gives way to the default when picked', () async {
-          final theme = await upgrade(0xFFFF383C, const [
+        test('becomes the red preset when picked', () async {
+          final theme = await upgradeTheme(8, 0xFFFF383C, const [
             0xFF007AFF,
             0xFFFF383C,
           ]);
-          expect(theme.primaryColor, defaultPrimaryColor);
-          expect(theme.primaryColors, [defaultPrimaryColor, 0xFF007AFF]);
+          expect(theme.primaryColor, 0xFFF44847);
+          expect(theme.primaryColors, [0xFF007AFF, 0xFFF44847]);
         });
 
         test('leaves a theme without it alone, as does a later '
             'launch', () async {
           const colors = [0xFF007AFF, 0xFF123456];
-          final theme = await upgrade(0xFF123456, colors);
+          final theme = await upgradeTheme(8, 0xFF123456, colors);
           expect(theme.primaryColor, 0xFF123456);
           expect(theme.primaryColors, colors);
 
-          final later = await upgrade(0xFFFF383C, const [0xFFFF383C], from: 9);
+          final later = await upgradeTheme(9, 0xFFFF383C, const [0xFFFF383C]);
           expect(later.primaryColor, 0xFFFF383C);
           expect(later.primaryColors, [0xFFFF383C]);
+        });
+      });
+
+      group('the red default of the first 0.9.7 builds', () {
+        const red = 0xFFF44847;
+        final redFirst = [red, ...defaultPrimaryColors.where((c) => c != red)];
+
+        test('returns to blue once', () async {
+          final theme = await upgradeTheme(9, red, redFirst);
+          expect(theme.primaryColor, 0xFF007AFF);
+          expect(theme.primaryColors, defaultPrimaryColors);
+
+          final later = await upgradeTheme(10, red, redFirst);
+          expect(later.primaryColor, red);
+        });
+
+        test('keeps a picked color and added presets', () async {
+          final theme = await upgradeTheme(9, 0xFF34C759, [
+            ...redFirst,
+            0xFF123456,
+          ]);
+          expect(theme.primaryColor, 0xFF34C759);
+          expect(theme.primaryColors, [
+            defaultPrimaryColor,
+            red,
+            ...redFirst.skip(2),
+            0xFF123456,
+          ]);
+          expect((await upgradeTheme(9, null, redFirst)).primaryColor, isNull);
+        });
+
+        test('leaves a red picked beside the blue default', () async {
+          final theme = await upgradeTheme(9, red, defaultPrimaryColors);
+          expect(theme.primaryColor, red);
+          expect(theme.primaryColors, defaultPrimaryColors);
         });
       });
 

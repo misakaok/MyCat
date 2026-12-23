@@ -1,20 +1,19 @@
 import 'dart:io';
 
-import 'package:fl_clash/common/constant.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/color.dart';
 import 'package:prism_ui/color_scheme.dart';
 
-const _accents = [
-  'vermilion',
-  'blue',
-  'purple',
-  'pink',
-  'orange',
-  'yellow',
-  'green',
-];
+const _accents = {
+  'vermilion': 0xFFF44847,
+  'blue': 0xFF007AFF,
+  'purple': 0xFFCB30E0,
+  'pink': 0xFFFF2D55,
+  'orange': 0xFFFF8D28,
+  'yellow': 0xFFFFCC00,
+  'green': 0xFF34C759,
+};
 
 const _marker =
     "/* The app's seededColorScheme of each seed, written by\n"
@@ -52,7 +51,7 @@ Map<String, Color> _fixedRoles(ColorScheme scheme) => {
 };
 
 ColorScheme _scheme(int index, Brightness brightness) => seededColorScheme(
-  seedColor: Color(defaultPrimaryColors[index]),
+  seedColor: Color(_accents.values.elementAt(index)),
   brightness: brightness,
   style: ColorStyle.vivid,
 );
@@ -71,7 +70,7 @@ String _palette() {
     final dark = brightness == Brightness.dark;
     final indent = dark ? '  ' : '';
     if (dark) out.write('@media (prefers-color-scheme: dark) {\n');
-    for (final (index, accent) in _accents.indexed) {
+    for (final (index, accent) in _accents.keys.indexed) {
       if (index > 0) out.write('\n');
       out.write(
         index == 0
