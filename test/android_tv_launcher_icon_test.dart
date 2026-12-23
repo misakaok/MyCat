@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:fl_clash/common/constant.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 String _androidAttribute(String source, String element, String attribute) {
@@ -97,4 +98,35 @@ void main() {
     expect((top + bottom + 1) / 2, closeTo(center, 2.0));
     expect(maxDistanceSquared, lessThanOrEqualTo(safeRadius * safeRadius));
   });
+
+  test('the splash screen draws the launcher foreground', () {
+    for (final styles in ['values-v27', 'values-night-v27']) {
+      expect(
+        _resource('$styles/styles'),
+        contains('>@drawable/ic_launcher_foreground<'),
+        reason: styles,
+      );
+    }
+  });
+
+  test('launcher shortcuts sit on the default primary color', () {
+    final color = RegExp(
+      r'<color name="shortcut_background">#([0-9A-F]{6})</color>',
+    ).firstMatch(_resource('values/colors'))![1]!;
+    expect(int.parse('FF$color', radix: 16), defaultPrimaryColor);
+    for (final action in ['start', 'stop', 'toggle']) {
+      final circle = RegExp(
+        r'<path\b[^>]*>',
+      ).firstMatch(_resource('drawable/ic_shortcut_$action'))![0]!;
+      expect(
+        _androidAttribute(circle, 'path', 'fillColor'),
+        '@color/shortcut_background',
+        reason: action,
+      );
+    }
+  });
 }
+
+const _res = 'android/app/src/main/res';
+
+String _resource(String name) => File('$_res/$name.xml').readAsStringSync();

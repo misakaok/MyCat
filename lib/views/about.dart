@@ -25,13 +25,13 @@ class AboutView extends ConsumerWidget {
   ];
 
   Widget _buildLinkItem({
-    required Glyph glyph,
+    required Widget leading,
     required String title,
     required String url,
     required String label,
   }) {
     return ListItem(
-      leading: _GlyphBadge(glyph: glyph),
+      leading: leading,
       title: Text(title),
       subtitle: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: const GlyphIcon(AppGlyphs.openExternal),
@@ -41,9 +41,71 @@ class AboutView extends ConsumerWidget {
     );
   }
 
+  Widget _buildMoreSection(
+    BuildContext context,
+    Widget Function(Glyph) buildLeading,
+  ) {
+    final appLocalizations = context.appLocalizations;
+    return generateSection(
+      title: appLocalizations.more,
+      items: [
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.code),
+          title: appLocalizations.project,
+          url: 'https://github.com/$repository',
+          label: 'github.com/$repository',
+        ),
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.cpu),
+          title: appLocalizations.core,
+          url: 'https://github.com/concord-net/concord',
+          label: 'github.com/concord-net/concord',
+        ),
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.layers),
+          title: appLocalizations.ui,
+          url: 'https://github.com/chen08209/prism_ui',
+          label: 'github.com/chen08209/prism_ui',
+        ),
+        _buildLinkItem(
+          leading: buildLeading(AppGlyphs.send),
+          title: 'Telegram',
+          url: 'https://t.me/FlClash',
+          label: 't.me/FlClash',
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
+    final filledPrefixIcons = ListLeadingStyle.maybeOf(context)?.toneOf != null;
+    Widget buildLeading(Glyph glyph) {
+      if (filledPrefixIcons) return GlyphIcon(glyph);
+      return Builder(
+        builder: (context) {
+          final colorScheme = context.colorScheme;
+          return DecoratedBox(
+            decoration: ShapeDecoration(
+              color: context.raisedSurfaceLevel.colorOf(colorScheme),
+              shape: AppShape.md,
+            ),
+            child: SizedBox.square(
+              dimension: 40,
+              child: Center(
+                child: GlyphIcon(
+                  glyph,
+                  size: 20,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    }
+
     return Scaffold(
       title: appLocalizations.about,
       body: ListView(
@@ -64,29 +126,7 @@ class AboutView extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 8),
-          generateSection(
-            title: appLocalizations.more,
-            items: [
-              _buildLinkItem(
-                glyph: AppGlyphs.code,
-                title: appLocalizations.project,
-                url: 'https://github.com/$repository',
-                label: 'github.com/$repository',
-              ),
-              _buildLinkItem(
-                glyph: AppGlyphs.cpu,
-                title: appLocalizations.core,
-                url: 'https://github.com/chen08209/Clash.Meta/tree/FlClash',
-                label: 'github.com/chen08209/Clash.Meta',
-              ),
-              _buildLinkItem(
-                glyph: AppGlyphs.send,
-                title: 'Telegram',
-                url: 'https://t.me/FlClash',
-                label: 't.me/FlClash',
-              ),
-            ],
-          ),
+          _buildMoreSection(context, buildLeading),
           generateSection(
             title: appLocalizations.otherContributors,
             items: [
@@ -121,9 +161,7 @@ class AboutView extends ConsumerWidget {
 class _AboutHero extends StatelessWidget {
   final VoidCallback onEnterDeveloperMode;
 
-  const _AboutHero({
-    required this.onEnterDeveloperMode,
-  });
+  const _AboutHero({required this.onEnterDeveloperMode});
 
   static const _logoSize = 96.0;
   static const _logoInset = 14.0;
@@ -215,38 +253,6 @@ class _Pill extends StatelessWidget {
           style: AppTextStyle.caption1
               .of(context, emphasized: true)
               .copyWith(color: foregroundColor),
-        ),
-      ),
-    );
-  }
-}
-
-class _GlyphBadge extends StatelessWidget {
-  final Glyph glyph;
-
-  const _GlyphBadge({required this.glyph});
-
-  /// A row with a subtitle stands this tall around the badge, so a row
-  /// without one takes the height too to keep the same margins.
-  static double rowHeightOf(BuildContext context) =>
-      MeasureScope.of(context).listTwoLineRowHeight(ListTextScope.of(context));
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: context.raisedSurfaceLevel.colorOf(colorScheme),
-        shape: AppShape.md,
-      ),
-      child: SizedBox.square(
-        dimension: 40,
-        child: Center(
-          child: GlyphIcon(
-            glyph,
-            size: 20,
-            color: colorScheme.onSurfaceVariant,
-          ),
         ),
       ),
     );
