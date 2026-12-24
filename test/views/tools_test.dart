@@ -10,9 +10,11 @@ import 'package:fl_clash/views/config/mitm.dart';
 import 'package:fl_clash/views/navigation.dart';
 import 'package:fl_clash/views/theme.dart';
 import 'package:fl_clash/views/views.dart';
+import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../helpers/mitm_fakes.dart';
 import '../helpers/test_app.dart';
@@ -170,5 +172,57 @@ void main() {
 
     expect(find.byType(LogsView), findsOneWidget);
     expect(tester.takeException(), null);
+  });
+
+  testWidgets('tools shows update controls while keeping about hidden', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    globalState.packageInfo = PackageInfo(
+      appName: appName,
+      packageName: 'com.ethan.mycat',
+      version: '0.9.7',
+      buildNumber: '1',
+    );
+    final container = ProviderContainer(
+      overrides: [
+        noMitmCertificate,
+        profilesProvider.overrideWith(TestProfiles.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    globalState.container = container;
+    container.listen(appSettingProvider, (_, _) {}, fireImmediately: true);
+    container
+        .read(viewSizeProvider.notifier)
+        .update((_) => const Size(1400, 1600));
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const TestApp(child: ToolsView()),
+      ),
+    );
+    await tester.pump();
+
+    final l10n = currentAppLocalizations;
+    expect(find.text(l10n.about), findsNothing);
+    expect(find.text(l10n.disclaimer), findsNothing);
+    expect(find.text(l10n.checkUpdate), findsOneWidget);
+    expect(find.text(l10n.autoCheckUpdate), findsOneWidget);
+    expect(find.text(l10n.updateChannel), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(ListItem, l10n.autoCheckUpdate),
+        matching: find.byType(Switch),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(appSettingProvider).autoCheckUpdate, isFalse);
   });
 }

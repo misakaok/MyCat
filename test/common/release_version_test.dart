@@ -49,6 +49,26 @@ void main() {
       );
     });
 
+    test('orders custom builds after their base release and numerically', () {
+      final ordered = [
+        'v0.9.7-pre.2',
+        'v0.9.7',
+        'v0.9.7-custom.1',
+        'v0.9.7-custom.2',
+        'v0.9.7-custom.10',
+        'v0.9.8-pre.1',
+        'v0.9.8',
+        'v0.9.8-custom.1',
+      ];
+      final shuffled = [...ordered.reversed]..shuffle();
+      expect((shuffled..sort((a, b) => _v(a).compareTo(_v(b)))), ordered);
+      expect(_v('v0.9.7-custom.1').isCustomRelease, isTrue);
+      expect(_v('v0.9.7-custom.1').isPrerelease, isFalse);
+      expect(_v('v0.9.7-custom.1').isPublished, isTrue);
+      expect(_v('v0.9.7-custom.x').isCustomRelease, isFalse);
+      expect(_v('v0.9.7-custom.x').isPublished, isFalse);
+    });
+
     test('publishes only a release and a numbered pre', () {
       expect(_v('v1.2.0').isPublished, isTrue);
       expect(_v('v1.2.0-pre.1').isPublished, isTrue);

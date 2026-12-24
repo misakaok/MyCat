@@ -127,4 +127,63 @@ void main() {
       'FlClash-0.9.4-pre.2-SHA256SUMS',
     );
   });
+
+  group('custom app release candidates', () {
+    test('lists MyCat signed Android APKs for standard and custom tags', () {
+      const arm64 = (
+        os: ReleaseOs.android,
+        arch: ReleaseArch.arm64,
+        form: null,
+        extension: 'apk',
+      );
+      const armv7 = (
+        os: ReleaseOs.android,
+        arch: ReleaseArch.armv7,
+        form: null,
+        extension: 'apk',
+      );
+      const amd64 = (
+        os: ReleaseOs.android,
+        arch: ReleaseArch.amd64,
+        form: null,
+        extension: 'apk',
+      );
+
+      expect(
+        updateAssetCandidates('v0.9.7', arm64, appPrefix: 'MyCat'),
+        containsAllInOrder([
+          'FlClash-0.9.7-android-arm64.apk',
+          'MyCat-0.9.7-arm64-v8a-signed.apk',
+        ]),
+      );
+      expect(
+        updateAssetCandidates('v0.9.7-custom.12', arm64, appPrefix: 'MyCat'),
+        containsAllInOrder([
+          'FlClash-0.9.7-custom.12-android-arm64.apk',
+          'MyCat-0.9.7-custom.12-arm64-v8a-signed.apk',
+          'MyCat-0.9.7-arm64-v8a-signed.apk',
+        ]),
+      );
+      expect(
+        updateAssetCandidates('v0.9.7', armv7, appPrefix: 'MyCat'),
+        contains('MyCat-0.9.7-armeabi-v7a-signed.apk'),
+      );
+      expect(
+        updateAssetCandidates('v0.9.7', amd64, appPrefix: 'MyCat'),
+        contains('MyCat-0.9.7-x86_64-signed.apk'),
+      );
+    });
+
+    test('lists MyCat checksum files alongside standard checksums', () {
+      expect(
+        updateChecksumsCandidates('v0.9.7-custom.12', appPrefix: 'MyCat'),
+        containsAllInOrder([
+          'FlClash-0.9.7-custom.12-SHA256SUMS',
+          'MyCat-0.9.7-custom.12-SHA256SUMS.txt',
+          'MyCat-0.9.7-SHA256SUMS.txt',
+          'SHA256SUMS.txt',
+        ]),
+      );
+    });
+  });
 }

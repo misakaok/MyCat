@@ -424,7 +424,7 @@ void main() {
         .read(appSettingProvider.notifier)
         .update((s) => s.copyWith(developerMode: false));
     await tester.pumpAndSettle();
-    expectVariedGlyphSections([4, 3, 5, 5]);
+    expectVariedGlyphSections([4, 3, 5, 5, 3]);
     expect(glyphToneOf(AppGlyphs.appsList), GlyphTone.connection);
   });
 

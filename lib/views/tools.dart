@@ -3,10 +3,13 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/access.dart';
 import 'package:fl_clash/views/backup_and_restore.dart';
 import 'package:fl_clash/views/config/general.dart';
+import 'package:fl_clash/views/dashboard/widgets/live_status.dart';
+import 'package:fl_clash/views/dashboard/widgets/live_status_builtin.dart';
 import 'package:fl_clash/views/hotkey.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
@@ -82,11 +85,27 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     );
   }
 
+  Widget _getUpdateList() {
+    return generateSection(
+      title: context.appLocalizations.update,
+      items: const [
+        _CheckUpdateItem(),
+        _AutoCheckUpdateItem(),
+        _UpdateChannelItem(),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final developerMode = ref.watch(
       appSettingProvider.select((state) => state.developerMode),
     );
+    final isLoading =
+        ref.watch(loadingProvider(LoadingTag.mitm)) ||
+        ref.watch(
+          appUpdateStateProvider.select((state) => state is UpdateChecking),
+        );
     final navigation = ref
         .watch(moreToolsSelectorStateProvider)
         .navigationItems;
@@ -96,11 +115,12 @@ class _ToolViewState extends ConsumerState<ToolsView> {
       _getCoreList(),
       const MitmSection(),
       _getSettingList(),
+      _getUpdateList(),
       if (developerMode) _getOtherList(),
     ];
     return Scaffold(
       title: context.appLocalizations.tools,
-      isLoading: ref.watch(loadingProvider(LoadingTag.mitm)),
+      isLoading: isLoading,
       body: Builder(
         builder: (context) => SectionsView.builder(
           key: toolsStoreKey,
@@ -235,6 +255,64 @@ class _DnsItem extends StatelessWidget {
       leading: const GlyphIcon(AppGlyphs.dns),
       title: const Text('DNS'),
       widget: const DnsView(),
+    );
+  }
+}
+
+class _CheckUpdateItem extends ConsumerWidget {
+  const _CheckUpdateItem();
+
+  Future<void> _checkUpdate(BuildContext context, WidgetRef ref) async {
+    final outcome = await ref
+        .read(updateActionProvider.notifier)
+        .checkUpdate(user: true);
+    if (outcome == UpdateCheckOutcome.downloading && context.mounted) {
+      showLiveStatus(context, watchUpdateStatuses);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final version = globalState.maybePackageInfo?.version;
+    return ListItem(
+      leading: const GlyphIcon(AppGlyphs.sync),
+      title: Text(context.appLocalizations.checkUpdate),
+      subtitle: version == null ? null : Text(installedVersionLabel(version)),
+      onTap: () => _checkUpdate(context, ref),
+    );
+  }
+}
+
+class _AutoCheckUpdateItem extends StatelessWidget {
+  const _AutoCheckUpdateItem();
+
+  @override
+  Widget build(BuildContext context) {
+    return ConfigToggleItem(
+      leading: const GlyphIcon(AppGlyphs.autoCheckUpdate),
+      title: (l) => l.autoCheckUpdate,
+      selector: appSettingProvider.select((state) => state.autoCheckUpdate),
+      onChanged: (ref, value) => ref
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(autoCheckUpdate: value)),
+    );
+  }
+}
+
+class _UpdateChannelItem extends StatelessWidget {
+  const _UpdateChannelItem();
+
+  @override
+  Widget build(BuildContext context) {
+    return ConfigOptionsItem<UpdateChannel>(
+      leading: const GlyphIcon(AppGlyphs.updateChannel),
+      title: (l) => l.updateChannel,
+      options: UpdateChannel.values,
+      textBuilder: (channel) => channel.label,
+      selector: appSettingProvider.select((state) => state.updateChannel),
+      onChanged: (ref, value) => ref
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(updateChannel: value)),
     );
   }
 }

@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/dashboard/widgets/live_status.dart';
+import 'package:fl_clash/views/dashboard/widgets/live_status_builtin.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +26,15 @@ class AboutView extends ConsumerWidget {
     Contributor(avatar: 'assets/images/avatar/june2.jpg', name: 'June2'),
     Contributor(avatar: 'assets/images/avatar/arue.jpg', name: 'Arue'),
   ];
+
+  Future<void> _checkUpdate(BuildContext context, WidgetRef ref) async {
+    final outcome = await ref
+        .read(updateActionProvider.notifier)
+        .checkUpdate(user: true);
+    if (outcome == UpdateCheckOutcome.downloading && context.mounted) {
+      showLiveStatus(context, watchUpdateStatuses);
+    }
+  }
 
   Widget _buildLinkItem({
     required Widget leading,
@@ -80,7 +92,16 @@ class AboutView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
+    final isLoading = ref.watch(
+      appUpdateStateProvider.select((state) => state is UpdateChecking),
+    );
     final filledPrefixIcons = ListLeadingStyle.maybeOf(context)?.toneOf != null;
+    final badgeRowHeight = filledPrefixIcons
+        ? null
+        : MeasureScope.of(
+            context,
+          ).listTwoLineRowHeight(ListTextScope.of(context));
+
     Widget buildLeading(Glyph glyph) {
       if (filledPrefixIcons) return GlyphIcon(glyph);
       return Builder(
@@ -107,6 +128,7 @@ class AboutView extends ConsumerWidget {
     }
 
     return Scaffold(
+      isLoading: isLoading,
       title: appLocalizations.about,
       body: ListView(
         padding: context.listInsets.page().copyWith(
@@ -115,6 +137,9 @@ class AboutView extends ConsumerWidget {
         ),
         children: [
           _AboutHero(
+            onCheckUpdate: () {
+              _checkUpdate(context, ref);
+            },
             onEnterDeveloperMode: () {
               ref
                   .read(appSettingProvider.notifier)
@@ -126,6 +151,35 @@ class AboutView extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 8),
+          generateSection(
+            title: appLocalizations.update,
+            items: [
+              ConfigToggleItem(
+                leading: buildLeading(AppGlyphs.autoCheckUpdate),
+                minHeight: badgeRowHeight,
+                title: (l) => l.autoCheckUpdate,
+                selector: appSettingProvider.select(
+                  (state) => state.autoCheckUpdate,
+                ),
+                onChanged: (ref, value) => ref
+                    .read(appSettingProvider.notifier)
+                    .update((state) => state.copyWith(autoCheckUpdate: value)),
+              ),
+              ConfigOptionsItem<UpdateChannel>(
+                leading: buildLeading(AppGlyphs.updateChannel),
+                minHeight: badgeRowHeight,
+                title: (l) => l.updateChannel,
+                options: UpdateChannel.values,
+                textBuilder: (channel) => channel.label,
+                selector: appSettingProvider.select(
+                  (state) => state.updateChannel,
+                ),
+                onChanged: (ref, value) => ref
+                    .read(appSettingProvider.notifier)
+                    .update((state) => state.copyWith(updateChannel: value)),
+              ),
+            ],
+          ),
           _buildMoreSection(context, buildLeading),
           generateSection(
             title: appLocalizations.otherContributors,
@@ -159,9 +213,13 @@ class AboutView extends ConsumerWidget {
 }
 
 class _AboutHero extends StatelessWidget {
+  final VoidCallback onCheckUpdate;
   final VoidCallback onEnterDeveloperMode;
 
-  const _AboutHero({required this.onEnterDeveloperMode});
+  const _AboutHero({
+    required this.onCheckUpdate,
+    required this.onEnterDeveloperMode,
+  });
 
   static const _logoSize = 96.0;
   static const _logoInset = 14.0;
@@ -224,6 +282,13 @@ class _AboutHero extends StatelessWidget {
                   .of(context)
                   .copyWith(color: colorScheme.onSurfaceVariant, height: 1.5),
             ),
+          ),
+          const SizedBox(height: 20),
+          TonalButton(
+            size: TonalButtonSize.bar,
+            glyph: AppGlyphs.sync,
+            label: appLocalizations.checkUpdate,
+            onPressed: onCheckUpdate,
           ),
         ],
       ),

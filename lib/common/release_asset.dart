@@ -115,6 +115,66 @@ String updateChecksumsName(String tag) {
   return releaseChecksumsName(releaseVersionOfTag(tag));
 }
 
+String? _androidAbiName(ReleaseArch arch) => switch (arch) {
+  ReleaseArch.arm64 => 'arm64-v8a',
+  ReleaseArch.armv7 => 'armeabi-v7a',
+  ReleaseArch.amd64 => 'x86_64',
+  ReleaseArch.universal => null,
+};
+
+String _coreVersionOf(String version) => version.split('-').first;
+
+List<String> updateAssetCandidates(
+  String tag,
+  SelfUpdateAsset asset, {
+  String? appPrefix,
+}) {
+  final full = releaseVersionOfTag(tag);
+  final standard = updateAssetName(tag, asset);
+  if (appPrefix == null ||
+      appPrefix.isEmpty ||
+      appPrefix == releaseFilePrefix) {
+    return [standard];
+  }
+  final core = _coreVersionOf(full);
+  final candidates = <String>[standard];
+  if (asset.os == ReleaseOs.android && asset.extension == 'apk') {
+    if (_androidAbiName(asset.arch) case final abi?) {
+      candidates.add('$appPrefix-$full-$abi-signed.apk');
+      if (core != full) {
+        candidates.add('$appPrefix-$core-$abi-signed.apk');
+      }
+    }
+  }
+  final customStandard = [
+    appPrefix,
+    full,
+    asset.os.name,
+    asset.arch.name,
+    ?asset.form?.name,
+  ].join('-');
+  candidates.add('$customStandard.${asset.extension}');
+  return candidates.toSet().toList();
+}
+
+List<String> updateChecksumsCandidates(String tag, {String? appPrefix}) {
+  final full = releaseVersionOfTag(tag);
+  final standard = updateChecksumsName(tag);
+  if (appPrefix == null ||
+      appPrefix.isEmpty ||
+      appPrefix == releaseFilePrefix) {
+    return [standard];
+  }
+  final core = _coreVersionOf(full);
+  return <String>{
+    standard,
+    '$appPrefix-$full-SHA256SUMS.txt',
+    if (core != full) '$appPrefix-$core-SHA256SUMS.txt',
+    '$appPrefix-$full-SHA256SUMS',
+    'SHA256SUMS.txt',
+  }.toList();
+}
+
 final _checksumLine = RegExp(r'^([0-9a-fA-F]{64}) [ *](.+)$');
 
 String? releaseChecksum(String sums, String name) {

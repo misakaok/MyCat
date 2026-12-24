@@ -61,7 +61,10 @@ class GlobalState {
   static GlobalState? _instance;
   GlobalKey<NavigatorState> get navigatorKey => rootNavigatorKey;
   late String appEnv;
-  late PackageInfo packageInfo;
+  PackageInfo? _packageInfo;
+  PackageInfo get packageInfo => _packageInfo!;
+  set packageInfo(PackageInfo value) => _packageInfo = value;
+  PackageInfo? get maybePackageInfo => _packageInfo;
   late Measure measure;
   late ProviderContainer container;
 

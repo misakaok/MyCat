@@ -210,7 +210,7 @@ jobs:
           ANDROID_NDK: ${{ steps.build-ndk.outputs.ndk-path }}
           CARGO_INCREMENTAL: 0
         run: |
-          printf '{"APP_ENV":"stable"}\n' > env.json
+          jq -n --arg tag "$RELEASE_TAG" '{"APP_ENV":"stable","RELEASE_TAG":$tag}' > env.json
           case "${{ inputs.build_arch }}" in
             arm64) TARGET_PLATFORM=android-arm64 ;;
             arm) TARGET_PLATFORM=android-arm ;;

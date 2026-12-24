@@ -101,7 +101,7 @@ class UpdateAction extends _$UpdateAction {
       if (asset == null) {
         _openReleasePage(tag);
       } else {
-        unawaited(_download(tag, updateAssetName(tag, asset)));
+        unawaited(_download(tag, asset, release: release));
       }
     } else if (!user && accepted == false) {
       ref
@@ -127,9 +127,10 @@ class UpdateAction extends _$UpdateAction {
     final asset = selfUpdateAsset;
     if (asset == null || _state is! UpdateIdle) return;
     _state = const UpdateChecking(user: true);
+    final Map<String, dynamic> release;
     final String tag;
     try {
-      final release = await request.newestRelease(
+      release = await request.newestRelease(
         ref.read(appSettingProvider).updateChannel,
       );
       tag = release['tag_name'] as String;
@@ -142,7 +143,7 @@ class UpdateAction extends _$UpdateAction {
       _state = const UpdateIdle();
       return;
     }
-    unawaited(_download(tag, updateAssetName(tag, asset)));
+    unawaited(_download(tag, asset, release: release));
   }
 
   TextSpan _releaseSpan(BuildContext context, String tagName, String? body) {
@@ -193,8 +194,39 @@ class UpdateAction extends _$UpdateAction {
     unawaited(openReleasePage(tag));
   }
 
+  Set<String> _listedAssets(Map<String, dynamic>? release) {
+    final raw = release?['assets'];
+    if (raw is! List) return const {};
+    return {
+      for (final entry in raw)
+        if (entry case {'name': final String name}) name,
+    };
+  }
+
+  List<String> _preferListed(List<String> candidates, Set<String> listed) {
+    if (listed.isEmpty) return candidates;
+    final matched = [
+      for (final name in candidates)
+        if (listed.contains(name)) name,
+    ];
+    return matched.isNotEmpty ? matched : candidates;
+  }
+
   /// Called only from `Idle`, or from the test fetch that holds `Checking`.
-  Future<void> _download(String tag, String name) async {
+  Future<void> _download(
+    String tag,
+    SelfUpdateAsset asset, {
+    Map<String, dynamic>? release,
+  }) async {
+    final listed = _listedAssets(release);
+    final assets = _preferListed(
+      updateAssetCandidates(tag, asset, appPrefix: appName),
+      listed,
+    );
+    final checksums = _preferListed(
+      updateChecksumsCandidates(tag, appPrefix: appName),
+      listed,
+    );
     final cancelToken = CancelToken();
     _cancelToken = cancelToken;
     _state = UpdateDownloading(tag);
@@ -206,7 +238,9 @@ class UpdateAction extends _$UpdateAction {
       var shown = 0;
       final path = await request.downloadVerifiedRelease(
         tag: tag,
-        name: name,
+        name: assets.first,
+        assetCandidates: assets,
+        checksumCandidates: checksums,
         directory: directory,
         cancelToken: cancelToken,
         onReceiveProgress: (received, total) {

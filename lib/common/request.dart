@@ -107,12 +107,15 @@ class Request {
     }
   }
 
-  /// Disabled in custom builds so upstream releases never prompt incompatible updates.
+  /// Null when this build is current; throws when GitHub cannot be asked.
   Future<Map<String, dynamic>?> checkForUpdate(
     UpdateChannel channel, {
     required String installedVersion,
   }) async {
-    return null;
+    final release = await newestRelease(channel);
+    final remote = ReleaseVersion.tryParse(release['tag_name'] as String);
+    final installed = installedReleaseVersion(installedVersion);
+    return remote != null && remote > installed ? release : null;
   }
 
   Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) {
@@ -171,25 +174,28 @@ class Request {
       releaseTagsNewestFirst(tags).where(namesReleaseFiles);
 
   bool _namesChecksums(List<dynamic> assets, String tag) {
-    final name = updateChecksumsName(tag);
-    return assets.any((asset) => asset is Map && asset['name'] == name);
+    final names = updateChecksumsCandidates(tag, appPrefix: appName).toSet();
+    return assets.any((asset) => asset is Map && names.contains(asset['name']));
   }
 
   /// The feed lists bare tags too, such as one whose release is still building.
   Future<bool> _hasChecksums(String tag) async {
-    try {
-      await dio.headUri<void>(
-        releaseAssetUri(tag, updateChecksumsName(tag)),
-        options: Options(
-          followRedirects: false,
-          validateStatus: (status) => status != null && status < 400,
-        ),
-      );
-      return true;
-    } on DioException catch (error) {
-      if (error.response?.statusCode == HttpStatus.notFound) return false;
-      rethrow;
+    for (final name in updateChecksumsCandidates(tag, appPrefix: appName)) {
+      try {
+        await dio.headUri<void>(
+          releaseAssetUri(tag, name),
+          options: Options(
+            followRedirects: false,
+            validateStatus: (status) => status != null && status < 400,
+          ),
+        );
+        return true;
+      } on DioException catch (error) {
+        if (error.response?.statusCode == HttpStatus.notFound) continue;
+        rethrow;
+      }
     }
+    return false;
   }
 
   /// The release page redirect still answers once the hourly API quota is spent.
@@ -225,31 +231,55 @@ class Request {
   Future<String> downloadVerifiedRelease({
     required String tag,
     required String name,
+    List<String>? assetCandidates,
+    List<String>? checksumCandidates,
     required String directory,
     ProgressCallback? onReceiveProgress,
     CancelToken? cancelToken,
   }) async {
-    final checksums = updateChecksumsName(tag);
-    final sums = await _releaseFile(
-      checksums,
-      () => releaseDio.getUri<String>(
-        releaseAssetUri(tag, checksums),
-        options: Options(responseType: ResponseType.plain),
-        cancelToken: cancelToken,
-      ),
-    );
-    final expected = releaseChecksum(sums.data ?? '', name);
-    if (expected == null) {
+    final assets = assetCandidates ?? [name];
+    final checksumsList =
+        checksumCandidates ??
+        updateChecksumsCandidates(tag, appPrefix: appName);
+    String? resolvedName;
+    String? expected;
+    for (final checksums in checksumsList) {
+      final Response<String> sums;
+      try {
+        sums = await _releaseFile(
+          checksums,
+          () => releaseDio.getUri<String>(
+            releaseAssetUri(tag, checksums),
+            options: Options(responseType: ResponseType.plain),
+            cancelToken: cancelToken,
+          ),
+        );
+      } on ReleaseFileMissingException {
+        continue;
+      }
+      final body = sums.data ?? '';
+      for (final candidate in assets) {
+        final digest = releaseChecksum(body, candidate);
+        if (digest != null) {
+          resolvedName = candidate;
+          expected = digest;
+          break;
+        }
+      }
+      if (expected != null) break;
+    }
+    if (resolvedName == null || expected == null) {
       throw ReleaseFileMissingException(name);
     }
-    final path = join(directory, name);
-    final uri = releaseAssetUri(tag, name);
-    await _releaseFile(name, () async {
+    final assetName = resolvedName;
+    final path = join(directory, assetName);
+    final uri = releaseAssetUri(tag, assetName);
+    await _releaseFile(assetName, () async {
       if (app case final android?) {
         await android.downloadFile(
           uri,
           path,
-          title: name,
+          title: assetName,
           onReceiveProgress: onReceiveProgress ?? (_, _) {},
           cancelToken: cancelToken ?? CancelToken(),
         );
@@ -263,7 +293,7 @@ class Request {
       }
     });
     if (await fileSha256(path) != expected) {
-      throw ReleaseNotVerifiedException(name);
+      throw ReleaseNotVerifiedException(assetName);
     }
     return path;
   }
